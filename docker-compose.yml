@@ -1,0 +1,178 @@
+version: "3.8"
+
+networks:
+  myheart-network:
+    driver: bridge
+
+services:
+
+  # ─── AUTH SERVICE ──────────────────────────────────────
+  auth-service:
+    build: ./auth-service
+    ports:
+      - "8086:8080"
+    environment:
+      - PORT=8080
+      - MONGO_URI=mongodb://auth-db:27017/authdb
+      - JWT_SECRET=myheart_super_secret_key_2024
+      - JWT_EXPIRES_IN=24h
+    depends_on:
+      - auth-db
+    networks:
+      - myheart-network
+    restart: on-failure
+
+  auth-db:
+    image: mongo:6
+    volumes:
+      - auth-db-data:/data/db
+    networks:
+      - myheart-network
+
+  # ─── PATIENT SERVICE ───────────────────────────────────
+  patient-service:
+    build: ./patient-service
+    ports:
+      - "8081:8081"
+    environment:
+      - PORT=8081
+      - MONGO_URI=mongodb://patient-db:27017/patientdb
+      - AUTH_SERVICE_URL=http://auth-service:8080
+    depends_on:
+      - patient-db
+      - auth-service
+    networks:
+      - myheart-network
+    restart: on-failure
+
+  patient-db:
+    image: mongo:6
+    volumes:
+      - patient-db-data:/data/db
+    networks:
+      - myheart-network
+
+  # ─── APPOINTMENT SERVICE ───────────────────────────────
+  appointment-service:
+    build: ./appointment-service
+    ports:
+      - "8082:8082"
+    environment:
+      - PORT=8082
+      - MONGO_URI=mongodb://appointment-db:27017/appointmentdb
+      - AUTH_SERVICE_URL=http://auth-service:8080
+      - BILLING_SERVICE_URL=http://billing-service:8083
+    depends_on:
+      - appointment-db
+      - auth-service
+      - billing-service
+    networks:
+      - myheart-network
+    restart: on-failure
+
+  appointment-db:
+    image: mongo:6
+    volumes:
+      - appointment-db-data:/data/db
+    networks:
+      - myheart-network
+
+  # ─── BILLING SERVICE ───────────────────────────────────
+  billing-service:
+    build: ./billing-service
+    ports:
+      - "8083:8083"
+    environment:
+      - PORT=8083
+      - MONGO_URI=mongodb://billing-db:27017/billingdb
+      - AUTH_SERVICE_URL=http://auth-service:8080
+    depends_on:
+      - billing-db
+      - auth-service
+    networks:
+      - myheart-network
+    restart: on-failure
+
+  billing-db:
+    image: mongo:6
+    volumes:
+      - billing-db-data:/data/db
+    networks:
+      - myheart-network
+
+  # ─── PRESCRIPTION SERVICE ──────────────────────────────
+  prescription-service:
+    build: ./prescription-service
+    ports:
+      - "8084:8084"
+    environment:
+      - PORT=8084
+      - DB_HOST=prescription-db
+      - DB_PORT=5432
+      - DB_NAME=prescriptiondb
+      - DB_USER=admin
+      - DB_PASSWORD=admin
+      - AUTH_SERVICE_URL=http://auth-service:8080
+    depends_on:
+      - prescription-db
+      - auth-service
+    networks:
+      - myheart-network
+    restart: on-failure
+
+  prescription-db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: prescriptiondb
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    volumes:
+      - prescription-db-data:/var/lib/postgresql/data
+    networks:
+      - myheart-network
+
+  # ─── LABORATORY SERVICE ────────────────────────────────
+  laboratory-service:
+    build: ./laboratory-service
+    ports:
+      - "8085:8085"
+    environment:
+      - PORT=8085
+      - MONGO_URI=mongodb://lab-db:27017/laboratorydb
+      - AUTH_SERVICE_URL=http://auth-service:8080
+    depends_on:
+      - lab-db
+      - auth-service
+    networks:
+      - myheart-network
+    restart: on-failure
+
+  lab-db:
+    image: mongo:6
+    volumes:
+      - lab-db-data:/data/db
+    networks:
+      - myheart-network
+
+  # ─── FRONTEND ──────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - auth-service
+      - patient-service
+      - appointment-service
+      - billing-service
+      - prescription-service
+      - laboratory-service
+    networks:
+      - myheart-network
+
+volumes:
+  auth-db-data:
+  patient-db-data:
+  appointment-db-data:
+  billing-db-data:
+  prescription-db-data:
+  lab-db-data:
